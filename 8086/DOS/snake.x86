@@ -1,0 +1,68 @@
+; Written for use with NASM.
+
+; I'd like to lay out all the parts first.
+; The general layout is as follows.
+;
+; 0. global variables + helpers, skip over these
+; 1. initialization
+; 2. main loop
+;  a. input
+;  b. logic
+;  c. render
+; 3. cleanup
+;
+
+%define S_EMPTY 0xFF
+
+%define S_UP    0x0
+%define S_DOWN  0x1
+%define S_LEFT  0x2
+%define S_RIGHT 0x3
+
+%define S_BODY  0x4
+%define S_FOOD  0x5
+%define S_WALL  0x6
+
+; Let's pack all directions into a byte.
+%define CHD_MASK 0b11       ; Current head
+%define NHD_MASK 0b1100     ; Next head
+%define CTD_MASK 0b110000   ; Current tail
+%define NTD_MASK 0b11000000 ; Next tail
+
+%define KEEP_HEAD 0b00110011
+
+%define BLOCK_SIZE 10
+
+org 0x100
+jmp init
+
+head_pos: dw 0 ; (x, y)
+tail_pos: dw 0 ; Up to (256, 256)
+dir_info: db 0
+board: db (32*20)
+
+init:
+  ; Initialize the palette here.
+  ; Since I'm using a block size of 10, and the screen is 320x200, I can
+  ; do a cool little trick. The board will end up being 32x20, so..
+  ; If I mask with 2^5, I will get the current column.
+  ; If I shift right by 2^5, I will get the current row.
+  ; I can use this info to determine whether to paint a wall or empty space.
+  ; First, paint the board.
+
+
+
+  ; Next, change the palette.
+  ; TODO.
+
+get_input:
+  ; Get input and process it - what is the next head direction?
+
+run_logic:
+
+render:
+
+cleanup:
+  int 0x20
+
+; HELPERS
