@@ -1,0 +1,219 @@
+; Written for use with NASM.
+
+org 0x100 ; Program is loaded at this address in DOS.
+jmp prep
+
+msg: db `SEIZURE WARNING - this program features bright lights.\n\n$`
+msg2: db `PRESS 'y' OR 'Y' to continue.\n$`
+msg3: db `Press any other key to exit this program.\n$`
+
+; Display messages, then wait for input and terminate if necessary,
+prep:
+  mov ah, 0x09 ; Display string
+  mov dx, msg
+  int 0x21
+  mov dx, msg2
+  int 0x21
+  mov dx, msg3
+  int 0x21
+
+  call get_char
+  cmp al, 'y'
+  je gol_init
+  jmp terminate
+
+gol_init:
+  ; Palette, screen, etc.
+  mov ax, 0x13 ; Graphical mode.
+  int 0x10
+
+  ; This is the trick; alt. indices get
+  ; black & white to hide the next state.
+  xor ax, ax
+  xor bx, bx
+  call out_data
+
+  inc al
+  mov bl, 0xff ; Maybe "not bl" to save on bytes
+  call out_data
+
+  inc al
+  mov bl, 0x00
+  call out_data
+
+  inc al
+  mov bl, 0xff
+  call out_data
+
+gol_randomize:
+  ; Pad the VRAM with bits from RNG
+  ; First, point the segment to VRAM and init.
+  mov ax, 0xA000
+  mov es, ax
+
+  ; Obtain current time from BIOS
+  xor ax, ax ; ah = 0x0
+  int 0x1a
+
+  ; Initialize registers with prepped data.
+  mov ax, dx ; RNG - based on tick count from BIOS
+  xor bx, bx ; Pointer
+  xor cx, cx ; Temp, for modulo
+  xor dx, dx ; Temp 2, output and xor
+
+  .loop:
+    mov cx, bx  ; Get the val to shift by
+    and cx, 0xF ; Mod 16 to get the val
+
+    cmp cx, 0x0
+    jne .cont
+
+    ; xorshift-798
+    mov dx, ax
+    shl dx, 7
+    xor ax, dx ; xs ^= xs << 7
+
+    mov dx, ax
+    shr dx, 9
+    xor ax, dx ; xs ^= xs >> 9
+
+    mov dx, ax
+    shl dx, 8
+    xor ax, dx ; xs ^= xs << 8
+
+  .cont:
+    mov dx, ax ; Get the bit value
+    shr dx, cl
+    and dx, 0x1
+
+    mov es:bx, dl
+
+    inc bx
+    cmp bx, 64000
+    jne .loop
+
+gol_update:
+  ;jmp gol_shift
+  xor ax, ax ; Master pointer
+  xor bx, bx ; Helper pointer
+  xor dx, dx ; Temp
+
+  .loop:
+    xor cx, cx ; Neighbor counter
+
+    %macro count_neighbor 0
+      mov dl, [es:bx]
+      and dl, 1
+      add cl, dl
+    %endmacro
+
+    ; Top
+    mov bx, ax
+    sub bx, 321
+    count_neighbor
+
+    inc bx
+    count_neighbor
+
+    inc bx
+    count_neighbor
+
+    ; Left & right
+    mov bx, ax
+    dec bx
+    count_neighbor
+
+    add bx, 2
+    count_neighbor
+
+    ; Bottom
+    mov bx, ax
+    add bx, 319
+    count_neighbor
+
+    inc bx
+    count_neighbor
+
+    inc bx
+    count_neighbor
+
+    ; Decide about next state
+    mov bx, ax
+    cmp BYTE [es:bx], 1
+    je .if_alive
+
+  .if_dead: ; Born on 3
+    cmp cl, 3
+    jne .cont
+    or BYTE [es:bx], 0b10
+    jmp .cont
+
+  .if_alive: ; Survives if 2 or 3
+    cmp cl, 2
+    jl .cont
+    cmp cl, 3
+    jg .cont
+    or BYTE [es:bx], 0b10
+
+  ; Continue to next pixel
+  .cont:
+    inc ax
+    cmp ax, 64000
+    jne .loop
+
+gol_shift:
+  xor bx, bx ; Master pointer
+
+  .loop:
+    shr BYTE [es:bx], 1 ; SHR the val in memory
+
+    ; loop check
+    inc bx
+    cmp bx, 64000
+    jne .loop
+
+check_input:
+  mov ah, 0x0b ; Check if char available
+  int 0x21
+
+  cmp al, 0x0
+  je gol_update
+
+  call get_char
+
+  cmp al, 'r'
+  je gol_randomize
+  cmp al, 'q'
+  je terminate
+  jne gol_update
+
+terminate:
+  int 0x20
+
+out_data:
+  ; AL: index, BL: val to output
+  mov dx, 0x3c8
+  out dx, al
+
+  mov dx, 0x3c9
+  push ax
+  mov al, bl
+  out dx, al
+  out dx, al
+  out dx, al
+  pop ax
+  ret
+
+get_char:
+  ; AL: char data
+  mov ah, 0x08 ; No echo input
+  int 0x21
+
+  cmp al, 65
+  jl .return
+  cmp al, 90
+  jg .return
+  add al, 32
+
+  .return:
+    ret
