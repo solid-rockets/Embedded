@@ -1,0 +1,35 @@
+; Written for use with NASM.
+
+; 0xB8000 : color text
+; 0xB0000 : MDA, monochrome text
+
+org 0x100 ; Program is loaded at this address in DOS.
+jmp start  ; Near jump, so by offset.
+
+hello db "Hello, world!", 0
+
+start:
+  ; Setup pointer to text memory.
+  mov ax, 0xb800
+  mov es, ax
+  xor bx, bx
+
+  ; Setup pointer to text.
+  mov ax, hello
+  mov si, ax
+
+  ; Output text.
+  .output:
+    mov cl, [ds:si]
+    cmp cl, 0
+    je .loop
+
+    mov es:bx, cl
+
+    inc bx
+    inc bx
+    inc si
+    jmp .output
+
+  .loop:
+    jmp .loop
